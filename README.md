@@ -1,4 +1,6 @@
-# BetterWheel
+<p align="center"><img src="docs/images/icon.png" width="128" alt="BetterWheel icon"></p>
+
+<h1 align="center">BetterWheel</h1>
 
 BetterWheel is an assistant for running the options **wheel strategy** on Interactive
 Brokers. It ranks — and, behind a paper-first, three-step safety gate

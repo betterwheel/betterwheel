@@ -71,7 +71,7 @@ pub fn reconcile(symbol: &str, rows: &[PositionRow]) -> ReconciledPosition {
     // shares must not be promoted to a 100-share lot.
     let whole_shares = net_shares.floor() as i64;
     let has_lot = whole_shares >= 100;
-    let share_lot = has_lot.then(|| SharePosition {
+    let share_lot = has_lot.then_some(SharePosition {
         shares: whole_shares,
         cost_basis: if long_shares > 0.0 { cost_weight / long_shares } else { 0.0 },
     });
