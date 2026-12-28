@@ -6,11 +6,12 @@ name: Dependabot auto-merge
 # anything it can't read.
 # Branch protection on `main` requires "CI passed" (test.yml), so nothing merges red.
 
+# GitHub runs this file as the PR has it, with write access. So it uses no
+# actions: Dependabot's PR for a new version of one would run that version here
+# before anyone reviewed it. (pull_request_target, which runs it as `main` has it,
+# is blocked on public repositories by default.)
 on:
-  # As `main` has this file, not as the PR does: a PR that updates the action
-  # used below would otherwise run the new version, with write access, before
-  # anyone reviewed it. Safe only while nothing from the PR is checked out or run.
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions: {}
@@ -35,15 +36,11 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     # Nothing from the PR is checked out or run here.
     steps:
-      # Fails unless the commit is Dependabot's own, with its signature.
-      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        id: metadata
-
       - name: Read the version changes
         id: rule
         env:
           API: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
-          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
           # What CI tests, by its name in Dependabot's branches.
           TESTED: cargo
         run: |
@@ -77,9 +74,10 @@ jobs:
                   return [f"CI doesn't test {ecosystem or 'this kind of'} updates"]
               if any((c["author"] or {}).get("login") != "dependabot[bot]" for c in commits):
                   return ["someone else added a commit"]
-              # Only the first commit is verified and read.
               if len(commits) != 1:
                   return ["it has more than one commit"]
+              if commits[0]["commit"]["verification"]["verified"] is not True:
+                  return ["its commit isn't signed by Dependabot"]
               message = commits[0]["commit"]["message"]
               # What Dependabot may add after a version that fixes a vulnerability.
               notice = r" \*\*This update includes (a security fix|security fixes)\.\*\*$"
@@ -94,7 +92,10 @@ jobs:
               return why
 
           if __name__ == "__main__":
-              why = decide(json.load(open("commits.json")), os.environ["ECOSYSTEM"], os.environ["TESTED"])
+              # Dependabot's branches are dependabot/<ecosystem>/...
+              branch = re.match(r"dependabot/([a-z_]+)/", os.environ["BRANCH"])
+              ecosystem = branch[1] if branch else ""
+              why = decide(json.load(open("commits.json")), ecosystem, os.environ["TESTED"])
               print("merge=" + ("false" if why else "true"))
               print("why=" + "; ".join(why).replace("\n", " "))
           EOF
@@ -112,8 +113,7 @@ jobs:
           fi
           gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR"
 
-      # After a failure above too: a commit that replaced Dependabot's fails the
-      # verification, and auto-merge may be on from before.
+      # After a failure above too: auto-merge may be on from an earlier commit.
       - name: Leave it for a person
         if: ${{ !cancelled() && steps.rule.outputs.merge != 'true' }}
         env:
@@ -122,7 +122,7 @@ jobs:
         run: |
           gh pr merge --disable-auto "$PR" || true
           if [ "$ACTION" = opened ]; then
-            gh pr comment "$PR" --body "Not merging this by itself, please review it: ${WHY:-its commit could not be verified}"
+            gh pr comment "$PR" --body "Not merging this by itself, please review it: ${WHY:-its changes could not be read}"
           fi
           if [ "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest == null')" != true ]; then
             echo "::error::Auto-merge is still on for this PR."
