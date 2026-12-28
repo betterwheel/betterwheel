@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15            # arm64 — matches the darwin-aarch64 updater artifact
+    runs-on: macos-latest        # arm64 — matches the darwin-aarch64 updater artifact
     environment: release         # optional: add required reviewers in Settings → Environments
     steps:
       - uses: actions/checkout@v6
