@@ -42,7 +42,7 @@ jobs:
             arch: arm64
             msvc: amd64_arm64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Add Rust target
         run: rustup target add ${{ matrix.target }}
@@ -67,7 +67,7 @@ jobs:
           cp "src-tauri/target/${{ matrix.target }}/release/betterwheel-desktop.exe" \
              "out/betterwheel-windows-${{ matrix.arch }}.exe"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: betterwheel-windows-${{ matrix.arch }}
           path: out/betterwheel-windows-${{ matrix.arch }}.exe
@@ -77,7 +77,7 @@ jobs:
     name: macOS universal
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # Both arches are required for the universal (lipo'd) binary.
       - name: Add Rust targets
@@ -106,7 +106,7 @@ jobs:
           hdiutil create -quiet -volname "BetterWheel" -srcfolder "$APP" \
             -ov -format UDZO "out/betterwheel-${VERSION}-macos-universal.dmg"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: betterwheel-macos-universal
           path: out/*
@@ -117,9 +117,9 @@ jobs:
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
