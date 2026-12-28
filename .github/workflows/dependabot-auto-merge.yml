@@ -7,7 +7,10 @@ name: Dependabot auto-merge
 # Branch protection on `main` requires "CI passed" (test.yml), so nothing merges red.
 
 on:
-  pull_request:
+  # As `main` has this file, not as the PR does: a PR that updates the action
+  # used below would otherwise run the new version, with write access, before
+  # anyone reviewed it. Safe only while nothing from the PR is checked out or run.
+  pull_request_target:
     types: [opened, reopened, synchronize]
 
 permissions: {}
@@ -120,4 +123,8 @@ jobs:
           gh pr merge --disable-auto "$PR" || true
           if [ "$ACTION" = opened ]; then
             gh pr comment "$PR" --body "Not merging this by itself, please review it: ${WHY:-its commit could not be verified}"
+          fi
+          if [ "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest == null')" != true ]; then
+            echo "::error::Auto-merge is still on for this PR."
+            exit 1
           fi
