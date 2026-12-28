@@ -64,3 +64,21 @@ jobs:
       - name: check
         working-directory: src-tauri
         run: cargo check --all-targets
+
+  # The one check `main` requires (branch protection), so jobs can be renamed or
+  # added without touching the settings. A new job goes in `needs`.
+  passed:
+    name: CI passed
+    if: always()
+    needs: [lint-test, desktop-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
