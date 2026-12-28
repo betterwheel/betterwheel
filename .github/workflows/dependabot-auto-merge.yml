@@ -1,0 +1,120 @@
+name: Dependabot auto-merge
+
+# Lets a Dependabot PR merge by itself once CI passes, if every version change in
+# it is a patch or a minor. These wait for a person: majors, minors of a 0.x
+# version (which may break), GitHub Actions, packages CI doesn't test, and
+# anything it can't read.
+# Branch protection on `main` requires "CI passed" (test.yml), so nothing merges red.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  decide:
+    name: decide
+    # The PR's author, not github.actor: that's whoever caused this run.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.html_url }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    # Nothing from the PR is checked out or run here.
+    steps:
+      # Fails unless the commit is Dependabot's own, with its signature.
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+
+      - name: Read the version changes
+        id: rule
+        env:
+          API: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          # What CI tests, by its name in Dependabot's branches.
+          TESTED: cargo
+        run: |
+          gh api "$API" > commits.json
+          python3 -I - <<'EOF' | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          import json, os, re
+
+          def version(text):
+              m = re.fullmatch(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\+\S+)?", text)
+              return tuple(int(n or 0) for n in m.groups()) if m else None
+
+          def problem(old, new):
+              """Why this change needs a person, or None."""
+              a, b = version(old), version(new)
+              if not a or not b:
+                  return "not a plain version"
+              if b < a:
+                  return "goes back"
+              if a[0] != b[0]:
+                  return "major"
+              if a[0] == 0 and a[1] != b[1]:
+                  return "minor of a 0.x version"
+              if a[:2] == (0, 0) and a != b:
+                  return "patch of a 0.0.x version"
+              return None
+
+          def decide(commits, ecosystem, tested):
+              if ecosystem in ("github_actions", "github-actions"):
+                  return ["GitHub Actions are updated by hand"]
+              if ecosystem != tested:
+                  return [f"CI doesn't test {ecosystem or 'this kind of'} updates"]
+              if any((c["author"] or {}).get("login") != "dependabot[bot]" for c in commits):
+                  return ["someone else added a commit"]
+              # Only the first commit is verified and read.
+              if len(commits) != 1:
+                  return ["it has more than one commit"]
+              message = commits[0]["commit"]["message"]
+              names = set(re.findall(r"^- dependency-name: \"?([^\"\n]+?)\"?$", message, re.M))
+              changes = re.findall(r"^Updates `([^`]+)` from (\S+) to (\S+)$", message, re.M)
+              changes += re.findall(r"^Bumps \[([^\]]+)\]\(\S*\) from (\S+) to (\S+?)\.?$", message, re.M)
+              why = [f"{n} {a} to {b}: {p}" for n, a, b in changes if (p := problem(a, b))]
+              unread = names - {n for n, _, _ in changes}
+              if unread or not changes:
+                  why.append("no version change found for " + (", ".join(sorted(unread)) or "anything"))
+              return why
+
+          if __name__ == "__main__":
+              why = decide(json.load(open("commits.json")), os.environ["ECOSYSTEM"], os.environ["TESTED"])
+              print("merge=" + ("false" if why else "true"))
+              print("why=" + "; ".join(why).replace("\n", " "))
+          EOF
+
+      - name: Merge once CI passes
+        if: steps.rule.outputs.merge == 'true'
+        env:
+          BRANCH: repos/${{ github.repository }}/branches/${{ github.event.pull_request.base.ref }}
+        run: |
+          # Without a required check, --auto would merge at once.
+          required=$(gh api "$BRANCH" --jq '.protection.required_status_checks.contexts | index("CI passed") != null')
+          if [ "$required" != true ]; then
+            echo "::error::The branch doesn't require \"CI passed\", so nothing is merged."
+            exit 1
+          fi
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR"
+
+      # After a failure above too: a commit that replaced Dependabot's fails the
+      # verification, and auto-merge may be on from before.
+      - name: Leave it for a person
+        if: ${{ !cancelled() && steps.rule.outputs.merge != 'true' }}
+        env:
+          WHY: ${{ steps.rule.outputs.why }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          gh pr merge --disable-auto "$PR" || true
+          if [ "$ACTION" = opened ]; then
+            gh pr comment "$PR" --body "Not merging this by itself, please review it: ${WHY:-its commit could not be verified}"
+          fi

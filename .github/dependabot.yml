@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Patches and minors in one PR, so they're tested together. What may break
+  # comes in a PR of its own and doesn't hold them up: majors, and minors of a
+  # 0.x version, which Dependabot leaves out of the group. What merges by itself:
+  # .github/workflows/dependabot-auto-merge.yml. The cooldown leaves time for a
+  # bad release to be caught; security fixes don't wait for it.
+  - package-ecosystem: cargo
+    directories: [/, /src-tauri]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  # These wait for a review.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      # Its branches (stable, master) name the toolchain to install; its only tag
+      # is older and works differently. Updated by hand.
+      - dependency-name: dtolnay/rust-toolchain
