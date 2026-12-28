@@ -78,6 +78,9 @@ jobs:
               if len(commits) != 1:
                   return ["it has more than one commit"]
               message = commits[0]["commit"]["message"]
+              # What Dependabot may add after a version that fixes a vulnerability.
+              notice = r" \*\*This update includes (a security fix|security fixes)\.\*\*$"
+              message = re.sub(notice, "", message, flags=re.M)
               names = set(re.findall(r"^- dependency-name: \"?([^\"\n]+?)\"?$", message, re.M))
               changes = re.findall(r"^Updates `([^`]+)` from (\S+) to (\S+)$", message, re.M)
               changes += re.findall(r"^Bumps \[([^\]]+)\]\(\S*\) from (\S+) to (\S+?)\.?$", message, re.M)
