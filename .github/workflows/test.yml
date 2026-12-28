@@ -27,7 +27,7 @@ jobs:
     name: clippy & test (lib + TUI)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -43,7 +43,7 @@ jobs:
     name: cargo check (desktop)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The desktop crate links Tauri, which pulls in webkit2gtk/gtk at *build*
       # time on Linux even though CI never opens a window. Install the dev libs so
       # it compiles. (No libxdo here — BetterWheel simulates no global input.)
